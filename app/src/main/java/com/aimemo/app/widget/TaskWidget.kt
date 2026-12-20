@@ -1,6 +1,7 @@
 package com.aimemo.app.widget
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -8,6 +9,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalContext
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LazyColumn
@@ -58,6 +60,8 @@ private val WidgetBrand = Color(0xFF0E8A5F)
 
 @Composable
 private fun WidgetContent(tasks: List<Task>) {
+    val context = LocalContext.current
+    val openApp = actionStartActivity(Intent(context, MainActivity::class.java))
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -66,7 +70,7 @@ private fun WidgetContent(tasks: List<Task>) {
             .padding(10.dp)
     ) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>()),
+            modifier = GlanceModifier.fillMaxWidth().clickable(openApp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("AI备忘", style = TextStyle(color = ColorProvider(WidgetBrand), fontWeight = FontWeight.Bold, fontSize = 14.sp))
@@ -77,7 +81,7 @@ private fun WidgetContent(tasks: List<Task>) {
         if (tasks.isEmpty()) {
             Text(
                 "没有待办，点这里记一条",
-                modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
+                modifier = GlanceModifier.clickable(openApp),
                 style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 13.sp),
             )
         } else {
@@ -87,7 +91,7 @@ private fun WidgetContent(tasks: List<Task>) {
                         modifier = GlanceModifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clickable(actionStartActivity<MainActivity>()),
+                            .clickable(openApp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
