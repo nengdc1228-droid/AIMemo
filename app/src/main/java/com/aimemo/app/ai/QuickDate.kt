@@ -2,6 +2,7 @@ package com.aimemo.app.ai
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -21,7 +22,15 @@ object QuickDate {
         '六' to DayOfWeek.SATURDAY, '日' to DayOfWeek.SUNDAY, '天' to DayOfWeek.SUNDAY,
     )
 
-    fun parse(text: String, today: LocalDate = LocalDate.now()): String? {
+    fun parse(text: String, now: LocalDateTime = LocalDateTime.now()): String? {
+        val today = now.toLocalDate()
+        // 相对时间：X分钟后 / X小时后 / 半小时后 → 立即换算成绝对时刻（闹钟可用）
+        relativeMinutes(text)?.let { mins ->
+            if (mins > 0) {
+                val t = now.plusMinutes(mins.toLong())
+                return "${t.toLocalDate().format(DateTimeFormatter.ISO_DATE)} ${t.format(DateTimeFormatter.ofPattern("HH:mm"))}"
+            }
+        }
         var date: LocalDate? = when {
             text.contains("今天") || text.contains("今晚") -> today
             text.contains("明天") || text.contains("明早") -> today.plusDays(1)
@@ -66,4 +75,29 @@ object QuickDate {
             date!!.format(DateTimeFormatter.ISO_DATE)
         }
     }
+
+    private fun relativeMinutes(text: String): Int? {
+        Regex("半\\s*[个]?\\s*小时").find(text)?.let { return 30 }
+        Regex("([0-9]{1,3})\\s*分钟").find(text)?.let { return it.groupValues[1].toIntOrNull() }
+        Regex("([0-9]{1,2})\\s*小时").find(text)?.let { return (it.groupValues[1].toIntOrNull() ?: return null) * 60 }
+        Regex("([一二两三四五六七八九十]{1,3})\\s*分钟").find(text)?.let { return cnToInt(it.groupValues[1]) }
+        Regex("([一二两三四五六七八九十]{1,3})\\s*小时").find(text)?.let {
+            return cnToInt(it.groupValues[1])?.times(60)
+        }
+        return null
+    }
+
+    private fun cnToInt(s: String): Int? {
+        if (s.isEmpty()) return null
+        if (!s.contains('十')) return if (s.length == 1) CN_DIGIT[s[0]] else null
+        val parts = s.split('十')
+        val tens = if (parts[0].isEmpty()) 1 else (if (parts[0].length == 1) CN_DIGIT[parts[0][0]] else null) ?: return null
+        val ones = if (parts.size > 1 && parts[1].isNotEmpty()) (if (parts[1].length == 1) CN_DIGIT[parts[1][0]] else null) ?: return null else 0
+        return tens * 10 + ones
+    }
+
+    private val CN_DIGIT = mapOf(
+        '一' to 1, '二' to 2, '两' to 2, '三' to 3, '四' to 4, '五' to 5,
+        '六' to 6, '七' to 7, '八' to 8, '九' to 9, '十' to 10,
+    )
 }
