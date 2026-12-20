@@ -1,5 +1,6 @@
 package com.aimemo.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aimemo.app.ai.ParsedTask
 import com.aimemo.app.data.Task
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val BrandColor = Color(0xFF0E8A5F)
 private val BrandContainer = Color(0xFFD8F1E6)
@@ -81,6 +85,7 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
 
     var input by rememberSaveable { mutableStateOf("") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var detailTask by remember { mutableStateOf<Task?>(null) }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -178,7 +183,7 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
                         }
                     }
                     items(pending, key = { it.id }) { task ->
-                        TaskRow(task, done = false, vm = vm)
+                        TaskRow(task, done = false, vm = vm, onOpen = { detailTask = task })
                     }
                     if (completed.isNotEmpty()) {
                         item {
@@ -191,7 +196,7 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
                             )
                         }
                         items(completed, key = { "d-${it.id}" }) { task ->
-                            TaskRow(task, done = true, vm = vm)
+                            TaskRow(task, done = true, vm = vm, onOpen = { detailTask = task })
                         }
                     }
                     item { Spacer(Modifier.height(24.dp)) }
@@ -201,14 +206,15 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
 
         extracted?.let { list -> ConfirmDialog(vm, list) }
         if (showSettings) SettingsDialog(vm) { showSettings = false }
+        detailTask?.let { TaskDetailDialog(it, onDismiss = { detailTask = null }) }
     }
 }
 
 @Composable
-private fun TaskRow(task: Task, done: Boolean, vm: TaskViewModel) {
+private fun TaskRow(task: Task, done: Boolean, vm: TaskViewModel, onOpen: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
     ) {
         Checkbox(checked = done, onCheckedChange = { vm.setDone(task, it) })
         Column(Modifier.weight(1f)) {
@@ -225,6 +231,9 @@ private fun TaskRow(task: Task, done: Boolean, vm: TaskViewModel) {
             if (sub.isNotBlank()) {
                 Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.outline, maxLines = 2)
             }
+            if (!done && task.deadline.contains(" ")) {
+                Text("⏰ 开始前5分钟提醒", fontSize = 11.sp, color = BrandColor)
+            }
             Text(
                 "${priorityLabel(task.priority)} · 来自${task.source}",
                 fontSize = 11.sp,
@@ -235,6 +244,31 @@ private fun TaskRow(task: Task, done: Boolean, vm: TaskViewModel) {
             Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.outline)
         }
     }
+}
+
+@Composable
+private fun TaskDetailDialog(task: Task, onDismiss: () -> Unit) {
+    val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(task.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (task.note.isNotBlank()) Text("备注：${task.note}", fontSize = 14.sp)
+                if (task.deadline.isNotBlank()) {
+                    Text("截止：${task.deadline}", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                    if (task.deadline.contains(" ")) {
+                        Text("⏰ 将在开始前 5 分钟推送系统提醒", fontSize = 13.sp, color = BrandColor)
+                    }
+                }
+                Text("来源：${task.source}", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
+                if (task.createdAt > 0) {
+                    Text("记录于：${fmt.format(Date(task.createdAt))}", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+    )
 }
 
 @Composable

@@ -1,6 +1,7 @@
 package com.aimemo.app
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -55,6 +56,11 @@ class MainActivity : ComponentActivity() {
             notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
         com.aimemo.app.reminder.ReminderScheduler.scheduleAll(this)
+        // 精确闹钟权限未授予时给出可见提示
+        val am = getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+        if (Build.VERSION.SDK_INT >= 31 && am?.canScheduleExactAlarms() == false) {
+            viewModel?.setNotice("提醒可能延迟：请在系统设置 → 应用管理 → AI备忘助手 → 闹钟和提醒 中允许精确提醒")
+        }
     }
 
     override fun onNewIntent(intent: Intent?) {
