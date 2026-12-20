@@ -41,7 +41,7 @@ class AlarmActivity : Activity() {
 
         val taskId = intent.getLongExtra("task_id", -1)
         val task = if (taskId >= 0) {
-            runBlocking { TaskDatabase.get(this).taskDao().byId(taskId) }
+            runBlocking { TaskDatabase.get(this@AlarmActivity).taskDao().byId(taskId) }
         } else null
 
         val root = LinearLayout(this).apply {
