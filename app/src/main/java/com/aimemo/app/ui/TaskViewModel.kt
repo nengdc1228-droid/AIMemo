@@ -105,7 +105,7 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun runExtraction(call: (TaskExtractor) -> List<ParsedTask>) {
+    private fun runExtraction(call: (TaskExtractor) -> com.aimemo.app.ai.ExtractionResult) {
         val key = getApiKey()
         if (key.isBlank()) {
             _error.value = "还没有填写智谱 API Key，请点右上角设置"
@@ -115,11 +115,11 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
         _error.value = null
         viewModelScope.launch {
             try {
-                val tasks = withContext(Dispatchers.IO) { call(TaskExtractor(ZhipuClient(key))) }
-                if (tasks.isEmpty()) {
-                    _error.value = "没有从这段内容里提取到待办事项"
+                val result = withContext(Dispatchers.IO) { call(TaskExtractor(ZhipuClient(key))) }
+                if (result.tasks.isEmpty()) {
+                    _error.value = result.reason ?: "没有从这段内容里提取到待办事项"
                 } else {
-                    _extracted.value = tasks
+                    _extracted.value = result.tasks
                 }
             } catch (e: Exception) {
                 _error.value = "提取失败：${e.message}"
