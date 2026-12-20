@@ -20,12 +20,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** 有精确时间（yyyy-MM-dd HH:mm）的待办 → 开始前 5 分钟系统闹钟提醒 */
+private const val CHANNEL = "reminders"
+
 object ReminderScheduler {
 
     private const val LEAD_MINUTES = 5L
     private const val PREF = "reminders"
     private const val KEY_IDS = "scheduled_ids"
-    private const val CHANNEL = "reminders"
 
     fun scheduleAll(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
