@@ -77,6 +77,7 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
     val extracting by vm.extracting.collectAsState()
     val extracted by vm.extracted.collectAsState()
     val error by vm.error.collectAsState()
+    val notice by vm.notice.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -145,6 +146,13 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         )
                     }
+                }
+                notice?.let { msg ->
+                    ErrorBanner(
+                        msg,
+                        container = MaterialTheme.colorScheme.primaryContainer,
+                        content = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) { vm.clearNotice() }
                 }
                 error?.let { msg ->
                     ErrorBanner(msg) { vm.clearError() }
@@ -230,21 +238,26 @@ private fun TaskRow(task: Task, done: Boolean, vm: TaskViewModel) {
 }
 
 @Composable
-private fun ErrorBanner(msg: String, onDismiss: () -> Unit) {
+private fun ErrorBanner(
+    msg: String,
+    container: Color = MaterialTheme.colorScheme.errorContainer,
+    content: Color = MaterialTheme.colorScheme.onErrorContainer,
+    onDismiss: () -> Unit,
+) {
     Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
+        color = container,
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 msg,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = content,
                 fontSize = 13.sp,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
             )
             IconButton(onClick = onDismiss) {
-                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onErrorContainer)
+                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = content)
             }
         }
     }

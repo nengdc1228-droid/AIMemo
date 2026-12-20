@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aimemo.app.ai.ParsedTask
+import com.aimemo.app.ai.QuickDate
 import com.aimemo.app.ai.TaskExtractor
 import com.aimemo.app.ai.ZhipuClient
 import com.aimemo.app.data.Task
@@ -40,6 +41,9 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
     private var lastSource = "文字"
 
     fun getApiKey(): String = prefs.getString("zhipu_api_key", "").orEmpty()
@@ -50,14 +54,38 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearError() { _error.value = null }
 
+    fun clearNotice() { _notice.value = null }
+
     fun setError(msg: String) { _error.value = msg }
 
     fun processText(text: String, source: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         lastSource = source
+        // 快速通道：简单短句不走 AI，本地即刻入库（<0.1 秒）
+        if (isSimpleMemo(trimmed, source)) {
+            viewModelScope.launch {
+                dao.insert(
+                    Task(
+                        title = trimmed,
+                        deadline = QuickDate.parse(trimmed) ?: "",
+                        source = source,
+                    )
+                )
+                TaskWidgetProvider.updateAll(getApplication())
+                _notice.value = "✓ 已快速记录"
+            }
+            return
+        }
         runExtraction { extractor -> extractor.extractFromText(trimmed) }
     }
+
+    /** 短句、无换行、无疑问语气 → 视为简单备忘 */
+    private fun isSimpleMemo(text: String, source: String): Boolean =
+        source in setOf("文字", "语音") &&
+            text.length <= 30 &&
+            !text.contains("?") && !text.contains("？") &&
+            !text.contains("\n")
 
     fun processImage(uri: Uri, source: String) {
         lastSource = source
