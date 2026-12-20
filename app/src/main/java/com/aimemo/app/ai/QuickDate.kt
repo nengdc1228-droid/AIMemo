@@ -30,7 +30,7 @@ object QuickDate {
         }
         if (date == null) {
             Regex("[周星期]\\s*([一二三四五六日天])").find(text)?.let { m ->
-                val target = CN_DAY[m.groupValues[1]] ?: return@let
+                val target = CN_DAY[m.groupValues[1].first()] ?: return@let
                 val diff = (target.value - today.dayOfWeek.value + 7) % 7
                 date = today.plusDays(diff.toLong())
             }
@@ -52,7 +52,7 @@ object QuickDate {
         }
         if (time == null) {
             Regex("([一二两三四五六七八九十])\\s*点\\s*(半)?").find(text)?.let { m ->
-                val h = CN_HOUR[m.groupValues[1]]
+                val h = CN_HOUR[m.groupValues[1].first()]
                 if (h != null) {
                     val minute = if (m.groupValues[2].isNotEmpty()) 30 else 0
                     time = LocalTime.of(h, minute)
