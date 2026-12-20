@@ -379,9 +379,13 @@ private fun SettingsDialog(vm: TaskViewModel, onRequestNotif: () -> Unit, onDism
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
+                var testResult by remember { mutableStateOf("") }
                 TextButton(onClick = {
-                    vm.testAlarm()
+                    testResult = vm.testAlarm()
                 }) { Text("🔔 测试闹铃（应立即全屏响铃）") }
+                if (testResult.isNotBlank()) {
+                    Text(testResult, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                }
                 Text(
                     "免费获取：open.bigmodel.cn 注册后进入\"API Keys\"创建一个即可。文字模型 GLM-4.5-Flash 和识图模型 GLM-4V-Flash 都是免费档，调用不花钱。",
                     fontSize = 12.sp,

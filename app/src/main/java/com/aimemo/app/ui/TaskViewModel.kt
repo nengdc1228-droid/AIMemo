@@ -1,9 +1,12 @@
 package com.aimemo.app.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aimemo.app.ai.ParsedTask
@@ -62,12 +65,27 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNotice(msg: String) { _notice.value = msg }
 
-    /** 直接测试闹铃全链路：通知 → 全屏闹钟 → 响铃 */
-    fun testAlarm() {
+    /** 直接测试闹铃全链路：通知 → 全屏闹钟 → 响铃。返回诊断结果文案 */
+    fun testAlarm(): String {
+        val app = getApplication<Application>()
+        val notifGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(app, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!notifGranted) {
+            return "✗ 卡在第一步：通知权限没开。请先把权限检查第一项变成 ✓ 再测"
+        }
         com.aimemo.app.reminder.postNotification(
-            getApplication(),
+            app,
             Task(id = 999_999, title = "测试闹铃", deadline = "")
         )
+        val fsiOk = Build.VERSION.SDK_INT < 34 ||
+            (app.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
+                ?.canUseFullScreenIntent() ?: true
+        return if (fsiOk) {
+            "✓ 测试通知已发出！应该立即弹出全屏响铃页面；若只有横幅通知，点它也会响"
+        } else {
+            "△ 通知已发出（横幅形式）。全屏闹钟权限未开——请把权限检查里\"全屏闹钟\"变成 ✓"
+        }
     }
 
     fun processText(text: String, source: String) {
