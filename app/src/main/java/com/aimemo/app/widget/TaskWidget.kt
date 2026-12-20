@@ -86,7 +86,8 @@ private fun WidgetContent(tasks: List<Task>) {
             )
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                items(items = tasks, itemId = { it.id }) { task ->
+                items(count = tasks.size) { idx ->
+                    val task = tasks[idx]
                     Row(
                         modifier = GlanceModifier
                             .fillMaxWidth()
