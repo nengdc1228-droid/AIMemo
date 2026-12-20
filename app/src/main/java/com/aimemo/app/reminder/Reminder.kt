@@ -105,17 +105,35 @@ object ReminderScheduler {
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getIntExtra("task_id", -1)
-        if (id < 0) return
-        val task = runBlocking { TaskDatabase.get(context).taskDao().byId(id.toLong()) } ?: return
-        postNotification(context, task)
-        // 双保险：有悬浮窗权限时直接弹出全屏闹钟页面（MIUI 上比全屏意图可靠）
-        runCatching {
-            context.startActivity(
-                Intent(context, AlarmActivity::class.java)
-                    .putExtra("task_id", id.toLong())
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+        try {
+            val id = intent.getIntExtra("task_id", -1)
+            if (id < 0) {
+                // 可见化诊断：广播到了但没带 id
+                postNotification(context, Task(id = -2, title = "⚠️ 调试：广播收到但 task_id=$id", deadline = ""))
+                return
+            }
+            val task = runBlocking { TaskDatabase.get(context).taskDao().byId(id.toLong()) }
+            if (task == null) {
+                postNotification(context, Task(id = -2, title = "⚠️ 调试：任务#$id 在数据库中不存在（可能已被完成/删除）", deadline = ""))
+                return
+            }
+            postNotification(context, task)
+            // 双保险：有悬浮窗权限时直接弹出全屏闹钟页面（MIUI 上比全屏意图可靠）
+            runCatching {
+                context.startActivity(
+                    Intent(context, AlarmActivity::class.java)
+                        .putExtra("task_id", id.toLong())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        } catch (e: Exception) {
+            // 可见化诊断：接收器内部异常直接弹出来，不再静默
+            runCatching {
+                postNotification(
+                    context,
+                    Task(id = -2, title = "⚠️ 闹钟接收器异常", deadline = e.toString().take(150))
+                )
+            }
         }
     }
 }
