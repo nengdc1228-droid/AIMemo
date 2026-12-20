@@ -1,0 +1,83 @@
+package com.aimemo.app
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.ViewModelProvider
+import com.aimemo.app.ui.AimemoApp
+import com.aimemo.app.ui.TaskViewModel
+
+class MainActivity : ComponentActivity() {
+
+    private var viewModel: TaskViewModel? = null
+
+    private val voiceLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val text = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!text.isNullOrBlank()) viewModel?.processText(text, "语音")
+        }
+
+    private val imagePicker =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) viewModel?.processImage(uri, "图片")
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val vm = ViewModelProvider(this)[TaskViewModel::class.java]
+        viewModel = vm
+        setContent {
+            AimemoApp(
+                vm = vm,
+                onVoice = { startVoice() },
+                onPickImage = { imagePicker.launch("image/*") },
+            )
+        }
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun startVoice() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "说出来，我帮你记下来")
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            viewModel?.setError("手机上没有可用的语音识别服务，可以直接打字输入")
+        }
+    }
+
+    /** 处理微信等 App 分享过来的文字 / 图片 */
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val type = intent.type ?: return
+        if (type == "text/plain") {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let {
+                viewModel?.processText(it, "转发")
+            }
+        } else if (type.startsWith("image/")) {
+            val uri = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            uri?.let { viewModel?.processImage(it, "分享") }
+        }
+    }
+}

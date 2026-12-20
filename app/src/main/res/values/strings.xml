@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI备忘助手</string>
+    <string name="widget_name">AI备忘</string>
+    <string name="widget_desc">常驻显示未完成的待办事项</string>
+</resources>

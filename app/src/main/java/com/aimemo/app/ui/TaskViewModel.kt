@@ -1,0 +1,150 @@
+package com.aimemo.app.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.aimemo.app.ai.ParsedTask
+import com.aimemo.app.ai.TaskExtractor
+import com.aimemo.app.ai.ZhipuClient
+import com.aimemo.app.data.Task
+import com.aimemo.app.data.TaskDatabase
+import com.aimemo.app.widget.TaskWidget
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+
+class TaskViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val dao = TaskDatabase.get(app).taskDao()
+    private val prefs = app.getSharedPreferences("settings", Application.MODE_PRIVATE)
+
+    val pending = dao.pending().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val completed = dao.completed().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _extracting = MutableStateFlow(false)
+    val extracting: StateFlow<Boolean> = _extracting.asStateFlow()
+
+    private val _extracted = MutableStateFlow<List<ParsedTask>?>(null)
+    val extracted: StateFlow<List<ParsedTask>?> = _extracted.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private var lastSource = "文字"
+
+    fun getApiKey(): String = prefs.getString("zhipu_api_key", "").orEmpty()
+
+    fun saveApiKey(key: String) {
+        prefs.edit().putString("zhipu_api_key", key.trim()).apply()
+    }
+
+    fun clearError() { _error.value = null }
+
+    fun setError(msg: String) { _error.value = msg }
+
+    fun processText(text: String, source: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        lastSource = source
+        runExtraction { extractor -> extractor.extractFromText(trimmed) }
+    }
+
+    fun processImage(uri: Uri, source: String) {
+        lastSource = source
+        runExtraction { extractor ->
+            val base64 = imageToBase64(uri)
+            val mime = getApplication<Application>().contentResolver.getType(uri) ?: "image/jpeg"
+            extractor.extractFromImage(base64, mime)
+        }
+    }
+
+    private fun runExtraction(call: (TaskExtractor) -> List<ParsedTask>) {
+        val key = getApiKey()
+        if (key.isBlank()) {
+            _error.value = "还没有填写智谱 API Key，请点右上角设置"
+            return
+        }
+        _extracting.value = true
+        _error.value = null
+        viewModelScope.launch {
+            try {
+                val tasks = withContext(Dispatchers.IO) { call(TaskExtractor(ZhipuClient(key))) }
+                if (tasks.isEmpty()) {
+                    _error.value = "没有从这段内容里提取到待办事项"
+                } else {
+                    _extracted.value = tasks
+                }
+            } catch (e: Exception) {
+                _error.value = "提取失败：${e.message}"
+            }
+            _extracting.value = false
+        }
+    }
+
+    /** 用户在确认弹窗里筛选后保存 */
+    fun confirmSave(tasks: List<ParsedTask>) {
+        viewModelScope.launch {
+            tasks.forEach { parsed ->
+                dao.insert(
+                    Task(
+                        title = parsed.title,
+                        note = parsed.note,
+                        deadline = parsed.deadline,
+                        priority = parsed.priority,
+                        source = lastSource,
+                    )
+                )
+            }
+            _extracted.value = null
+            TaskWidget().updateAll(getApplication())
+        }
+    }
+
+    fun dismissExtracted() { _extracted.value = null }
+
+    fun setDone(task: Task, done: Boolean) {
+        viewModelScope.launch {
+            dao.setDone(task.id, done, if (done) System.currentTimeMillis() else null)
+            TaskWidget().updateAll(getApplication())
+        }
+    }
+
+    fun delete(task: Task) {
+        viewModelScope.launch {
+            dao.delete(task.id)
+            TaskWidget().updateAll(getApplication())
+        }
+    }
+
+    /** 大图压缩到最长边 1600px、JPEG 80%，控制 base64 体积 */
+    private fun imageToBase64(uri: Uri): String {
+        val resolver = getApplication<Application>().contentResolver
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalStateException("无法读取图片")
+        var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalStateException("图片格式无法解析")
+        val maxSide = maxOf(bitmap.width, bitmap.height)
+        if (maxSide > 1600) {
+            val scale = 1600f / maxSide
+            bitmap = Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        }
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+        return Base64.getEncoder().encodeToString(out.toByteArray())
+    }
+}
