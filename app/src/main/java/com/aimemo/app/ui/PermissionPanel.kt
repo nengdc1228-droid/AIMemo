@@ -67,6 +67,7 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
         if (Build.VERSION.SDK_INT < 34) true
         else (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.canUseFullScreenIntent() ?: true
     }
+    val overlayGranted = remember(tick) { Settings.canDrawOverlays(context) }
 
     Column(
         Modifier.fillMaxWidth(),
@@ -116,6 +117,19 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
                     )
                 }.onFailure { openAppDetails(context) }
             }
+        }
+        PermissionRow(
+            label = "悬浮窗权限（小米手机必开）",
+            desc = "MIUI 拦截全屏闹铃的兜底方案，开后闹铃页面可从后台直接弹出",
+            granted = overlayGranted,
+            buttonText = "去设置",
+        ) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure { openAppDetails(context) }
         }
         PermissionRow(
             label = "自启动 + 省电无限制",

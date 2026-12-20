@@ -82,6 +82,14 @@ class AlarmReceiver : BroadcastReceiver() {
         if (id < 0) return
         val task = runBlocking { TaskDatabase.get(context).taskDao().byId(id.toLong()) } ?: return
         postNotification(context, task)
+        // 双保险：有悬浮窗权限时直接弹出全屏闹钟页面（MIUI 上比全屏意图可靠）
+        runCatching {
+            context.startActivity(
+                Intent(context, AlarmActivity::class.java)
+                    .putExtra("task_id", id.toLong())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 }
 
@@ -101,9 +109,17 @@ internal fun postNotification(context: Context, task: Task) {
 
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26) {
+        // 渠道显式指定闹钟铃声：即使被降级为横幅通知也会大声响
+        val alarmSound = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+        val attrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "待办闹钟提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(alarmSound, attrs)
                 setBypassDnd(true)
+                enableVibration(true)
             }
         )
     }
