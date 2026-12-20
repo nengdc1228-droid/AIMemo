@@ -1,0 +1,118 @@
+package com.aimemo.app.reminder
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.aimemo.app.MainActivity
+import com.aimemo.app.R
+import com.aimemo.app.data.Task
+import com.aimemo.app.data.TaskDatabase
+import kotlinx.coroutines.runBlocking
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** 有精确时间（yyyy-MM-dd HH:mm）的待办 → 开始前 5 分钟系统闹钟提醒 */
+object ReminderScheduler {
+
+    private const val LEAD_MINUTES = 5L
+    private const val PREF = "reminders"
+    private const val KEY_IDS = "scheduled_ids"
+    private const val CHANNEL = "reminders"
+
+    fun scheduleAll(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+        // 先取消之前排的所有闹钟（任务可能已完成/删除/改期）
+        prefs.getStringSet(KEY_IDS, emptySet())?.forEach { idStr ->
+            val id = idStr.toIntOrNull() ?: return@forEach
+            am.cancel(alarmIntent(context, id))
+        }
+
+        val tasks = runBlocking { TaskDatabase.get(context).taskDao().pendingList() }
+        val scheduled = mutableSetOf<String>()
+        tasks.forEach { task ->
+            val triggerAt = triggerAt(task) ?: return@forEach
+            if (triggerAt <= System.currentTimeMillis()) return@forEach
+            val pi = alarmIntent(context, task.id.toInt())
+            val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+            if (canExact) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+            scheduled.add(task.id.toString())
+        }
+        prefs.edit().putStringSet(KEY_IDS, scheduled).apply()
+    }
+
+    private fun triggerAt(task: Task): Long? {
+        val time = try {
+            LocalDateTime.parse(task.deadline.take(16), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        } catch (_: Exception) {
+            null // 只有日期没有时刻的不设闹钟
+        } ?: return null
+        return time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() - LEAD_MINUTES * 60_000
+    }
+
+    private fun alarmIntent(context: Context, requestCode: Int): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            Intent(context, AlarmReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+}
+
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra("task_id", -1)
+        if (id < 0) return
+        val task = runBlocking { TaskDatabase.get(context).taskDao().byId(id.toLong()) } ?: return
+        postNotification(context, task)
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            ReminderScheduler.scheduleAll(context)
+        }
+    }
+}
+
+internal fun postNotification(context: Context, task: Task) {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) return
+
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) {
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "待办提醒", NotificationManager.IMPORTANCE_HIGH)
+        )
+    }
+    val open = PendingIntent.getActivity(
+        context, task.id.toInt(),
+        Intent(context, MainActivity::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(R.mipmap.ic_launcher)
+        .setContentTitle("⏰ ${task.title}")
+        .setContentText(if (task.deadline.isNotBlank()) "时间：${task.deadline}" else "")
+        .setContentIntent(open)
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .build()
+    manager.notify(task.id.toInt(), notification)
+}

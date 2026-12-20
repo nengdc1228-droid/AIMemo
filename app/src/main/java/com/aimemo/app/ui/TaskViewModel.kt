@@ -12,6 +12,7 @@ import com.aimemo.app.ai.TaskExtractor
 import com.aimemo.app.ai.ZhipuClient
 import com.aimemo.app.data.Task
 import com.aimemo.app.data.TaskDatabase
+import com.aimemo.app.reminder.ReminderScheduler
 import com.aimemo.app.widget.TaskWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +74,7 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
                 TaskWidgetProvider.updateAll(getApplication())
+                ReminderScheduler.scheduleAll(getApplication())
                 _notice.value = "✓ 已快速记录"
             }
             return
@@ -92,7 +94,12 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
         runExtraction { extractor ->
             val base64 = imageToBase64(uri)
             val mime = getApplication<Application>().contentResolver.getType(uri) ?: "image/jpeg"
-            extractor.extractFromImage(base64, mime)
+            // 两步流水线：识图模型先转录文字 → 文字模型再提炼任务
+            val transcribed = extractor.transcribeImage(base64, mime)
+            if (transcribed.isBlank()) {
+                throw IllegalStateException("图片里没有识别到文字")
+            }
+            extractor.extractFromText(transcribed)
         }
     }
 
@@ -135,6 +142,7 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
             }
             _extracted.value = null
             TaskWidgetProvider.updateAll(getApplication())
+            ReminderScheduler.scheduleAll(getApplication())
         }
     }
 
@@ -144,6 +152,7 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dao.setDone(task.id, done, if (done) System.currentTimeMillis() else null)
             TaskWidgetProvider.updateAll(getApplication())
+            ReminderScheduler.scheduleAll(getApplication())
         }
     }
 
@@ -151,6 +160,7 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dao.delete(task.id)
             TaskWidgetProvider.updateAll(getApplication())
+            ReminderScheduler.scheduleAll(getApplication())
         }
     }
 

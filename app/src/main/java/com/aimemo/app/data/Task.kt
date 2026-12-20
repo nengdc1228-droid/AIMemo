@@ -45,6 +45,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE done = 0 ORDER BY priority ASC, deadline ASC, createdAt DESC")
     suspend fun pendingList(): List<Task>
 
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun byId(id: Long): Task?
+
     @Query("SELECT * FROM tasks WHERE done = 1 ORDER BY doneAt DESC LIMIT 30")
     fun completed(): Flow<List<Task>>
 

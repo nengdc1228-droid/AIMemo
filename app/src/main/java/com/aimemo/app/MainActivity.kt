@@ -30,6 +30,9 @@ class MainActivity : ComponentActivity() {
             if (uri != null) viewModel?.processImage(uri, "图片")
         }
 
+    private val notifPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val vm = ViewModelProvider(this)[TaskViewModel::class.java]
@@ -44,6 +47,14 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         // 打开 App 时强制刷新桌面小组件，避免显示旧内容
         com.aimemo.app.widget.TaskWidgetProvider.updateAll(this)
+        // 重排所有未完成任务的提醒闹钟 + 申请通知权限（Android 13+）
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        com.aimemo.app.reminder.ReminderScheduler.scheduleAll(this)
     }
 
     override fun onNewIntent(intent: Intent?) {
