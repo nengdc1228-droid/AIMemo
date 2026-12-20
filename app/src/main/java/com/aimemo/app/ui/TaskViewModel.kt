@@ -62,6 +62,14 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNotice(msg: String) { _notice.value = msg }
 
+    /** 直接测试闹铃全链路：通知 → 全屏闹钟 → 响铃 */
+    fun testAlarm() {
+        com.aimemo.app.reminder.postNotification(
+            getApplication(),
+            Task(id = 999_999, title = "测试闹铃", deadline = "")
+        )
+    }
+
     fun processText(text: String, source: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return

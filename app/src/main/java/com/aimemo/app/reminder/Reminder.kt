@@ -39,10 +39,13 @@ object ReminderScheduler {
         }
 
         val tasks = runBlocking { TaskDatabase.get(context).taskDao().pendingList() }
+        val now = System.currentTimeMillis()
         val scheduled = mutableSetOf<String>()
         tasks.forEach { task ->
-            val triggerAt = triggerAt(task) ?: return@forEach
-            if (triggerAt <= System.currentTimeMillis()) return@forEach
+            val deadlineMillis = deadlineAt(task) ?: return@forEach
+            if (deadlineMillis <= now) return@forEach
+            // 开始前5分钟触发；如果已经不足5分钟（如"2分钟后提醒"），改为立即触发
+            val triggerAt = maxOf(deadlineMillis - LEAD_MINUTES * 60_000, now + 10_000)
             val pi = alarmIntent(context, task.id.toInt())
             val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
             if (canExact) {
@@ -55,13 +58,13 @@ object ReminderScheduler {
         prefs.edit().putStringSet(KEY_IDS, scheduled).apply()
     }
 
-    private fun triggerAt(task: Task): Long? {
+    private fun deadlineAt(task: Task): Long? {
         val time = try {
             LocalDateTime.parse(task.deadline.take(16), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
         } catch (_: Exception) {
             null // 只有日期没有时刻的不设闹钟
         } ?: return null
-        return time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() - LEAD_MINUTES * 60_000
+        return time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
     private fun alarmIntent(context: Context, requestCode: Int): PendingIntent =
