@@ -89,6 +89,15 @@ class AlarmActivity : Activity() {
     }
 
     private fun startRingtone() {
+        // 音量直接拉到闹钟流最大——"超大声报警"
+        val audio = getSystemService(android.media.AudioManager::class.java)
+        runCatching {
+            audio.setStreamVolume(
+                android.media.AudioManager.STREAM_ALARM,
+                audio.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM),
+                0
+            )
+        }
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         player = try {

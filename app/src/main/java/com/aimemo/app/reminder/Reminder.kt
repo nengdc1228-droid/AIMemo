@@ -20,7 +20,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** 有精确时间（yyyy-MM-dd HH:mm）的待办 → 开始前 5 分钟系统闹钟提醒 */
-private const val CHANNEL = "reminders"
+private const val CHANNEL = "reminders_v2"
 
 object ReminderScheduler {
 

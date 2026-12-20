@@ -78,6 +78,14 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
             app,
             Task(id = 999_999, title = "测试闹铃", deadline = "")
         )
+        // 测试按钮在前台，直接启动全屏闹钟页面（必定允许），完整体验响铃+振动
+        runCatching {
+            app.startActivity(
+                android.content.Intent(app, com.aimemo.app.reminder.AlarmActivity::class.java)
+                    .putExtra("task_id", -1L)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
         val fsiOk = Build.VERSION.SDK_INT < 34 ||
             (app.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
                 ?.canUseFullScreenIntent() ?: true
