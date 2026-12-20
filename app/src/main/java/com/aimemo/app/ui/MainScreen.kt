@@ -79,7 +79,7 @@ private fun taskSubtitle(t: Task): String = buildString {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
+fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit, onRequestNotif: () -> Unit) {
     val pending by vm.pending.collectAsState()
     val completed by vm.completed.collectAsState()
     val extracting by vm.extracting.collectAsState()
@@ -209,7 +209,7 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
         }
 
         extracted?.let { list -> ConfirmDialog(vm, list) }
-        if (showSettings) SettingsDialog(vm) { showSettings = false }
+        if (showSettings) SettingsDialog(vm, onRequestNotif) { showSettings = false }
         detailTask?.let { TaskDetailDialog(it, onDismiss = { detailTask = null }) }
     }
 }
@@ -358,13 +358,17 @@ private fun ConfirmDialog(vm: TaskViewModel, tasks: List<ParsedTask>) {
 }
 
 @Composable
-private fun SettingsDialog(vm: TaskViewModel, onDismiss: () -> Unit) {
+private fun SettingsDialog(vm: TaskViewModel, onRequestNotif: () -> Unit, onDismiss: () -> Unit) {
     var key by rememberSaveable { mutableStateOf(vm.getApiKey()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("设置 · 智谱 API Key") },
+        title = { Text("设置") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                PermissionPanel(onRequestNotif)
+                Spacer(Modifier.height(16.dp))
+                Text("智谱 API Key", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = key,
                     onValueChange = { key = it },

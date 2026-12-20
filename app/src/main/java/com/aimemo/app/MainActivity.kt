@@ -43,6 +43,9 @@ class MainActivity : ComponentActivity() {
                 vm = vm,
                 onVoice = { startVoice() },
                 onPickImage = { imagePicker.launch("image/*") },
+                onRequestNotif = {
+                    notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                },
             )
         }
         handleIntent(intent)
