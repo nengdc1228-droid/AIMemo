@@ -28,7 +28,7 @@
         </activity>
 
         <receiver
-            android:name=".widget.TaskWidgetReceiver"
+            android:name=".widget.TaskWidgetProvider"
             android:exported="false"
             android:label="@string/widget_name">
             <intent-filter>
@@ -38,5 +38,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/task_widget_info" />
         </receiver>
+
+        <service
+            android:name=".widget.TaskWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>
 </manifest>

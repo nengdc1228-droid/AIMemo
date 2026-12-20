@@ -1,119 +1,104 @@
 package com.aimemo.app.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
-import androidx.glance.LocalContext
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.LazyColumn
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
-import androidx.glance.background
-import androidx.glance.clickable
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.defaultWeight
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
+import android.view.View
+import android.widget.RemoteViews
+import android.widget.RemoteViewsService
 import com.aimemo.app.MainActivity
+import com.aimemo.app.R
 import com.aimemo.app.data.Task
 import com.aimemo.app.data.TaskDatabase
+import kotlinx.coroutines.runBlocking
 
-class TaskWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = TaskWidget()
-}
+/**
+ * 桌面小组件：原生 RemoteViews 实现，显示未完成待办清单。
+ */
+class TaskWidgetProvider : AppWidgetProvider() {
 
-class TaskWidget : GlanceAppWidget() {
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val tasks = TaskDatabase.get(context).taskDao().pendingList()
-        provideContent {
-            GlanceTheme {
-                WidgetContent(tasks)
-            }
-        }
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { render(context, appWidgetManager, it) }
     }
-}
 
-private val WidgetBg = Color(0xFFFFFFFF)
-private val WidgetText = Color(0xFF1F2529)
-private val WidgetMuted = Color(0xFF6B7378)
-private val WidgetBrand = Color(0xFF0E8A5F)
-
-@Composable
-private fun WidgetContent(tasks: List<Task>) {
-    val context = LocalContext.current
-    val openApp = actionStartActivity(Intent(context, MainActivity::class.java))
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(ColorProvider(WidgetBg))
-            .cornerRadius(14.dp)
-            .padding(10.dp)
-    ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().clickable(openApp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("AI备忘", style = TextStyle(color = ColorProvider(WidgetBrand), fontWeight = FontWeight.Bold, fontSize = 14.sp))
-            Spacer(modifier = GlanceModifier.defaultWeight())
-            Text("${tasks.size} 条未完成", style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 12.sp))
+    companion object {
+        /** 数据变化后由 App 主动调用刷新 */
+        fun updateAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            val ids = manager.getAppWidgetIds(ComponentName(context, TaskWidgetProvider::class.java))
+            ids.forEach { render(context, manager, it) }
         }
-        Spacer(modifier = GlanceModifier.height(6.dp))
-        if (tasks.isEmpty()) {
-            Text(
-                "没有待办，点这里记一条",
-                modifier = GlanceModifier.clickable(openApp),
-                style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 13.sp),
+
+        private fun render(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
+            val tasks = runBlocking { TaskDatabase.get(context).taskDao().pendingList() }
+            val views = RemoteViews(context.packageName, R.layout.widget_layout)
+
+            views.setTextViewText(R.id.widget_count, "${tasks.size} 条未完成")
+            if (tasks.isEmpty()) {
+                views.setViewVisibility(R.id.task_list, View.GONE)
+                views.setViewVisibility(R.id.widget_empty, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.task_list, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_empty, View.GONE)
+                views.setRemoteAdapter(R.id.task_list, Intent(context, TaskWidgetService::class.java))
+            }
+
+            val openIntent = PendingIntent.getActivity(
+                context,
+                appWidgetId,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-        } else {
-            LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                items(count = tasks.size) { idx ->
-                    val task = tasks[idx]
-                    Row(
-                        modifier = GlanceModifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp)
-                            .clickable(openApp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "●",
-                            style = TextStyle(color = ColorProvider(priorityColor(task.priority)), fontSize = 11.sp),
-                        )
-                        Spacer(modifier = GlanceModifier.width(6.dp))
-                        Text(
-                            task.title,
-                            maxLines = 1,
-                            style = TextStyle(color = ColorProvider(WidgetText), fontSize = 13.sp),
-                        )
-                    }
-                }
-            }
+            views.setOnClickPendingIntent(R.id.widget_header, openIntent)
+            views.setPendingIntentTemplate(R.id.task_list, openIntent)
+
+            manager.updateAppWidget(appWidgetId, views)
         }
     }
 }
 
-private fun priorityColor(p: Int): Color = when (p.coerceIn(0, 2)) {
-    0 -> Color(0xFFD94848)
-    1 -> Color(0xFFE8913A)
-    else -> Color(0xFF8A9AA0)
+class TaskWidgetService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = TaskFactory(applicationContext)
+
+    private class TaskFactory(private val context: Context) : RemoteViewsFactory {
+        private var tasks: List<Task> = emptyList()
+
+        override fun onCreate() {
+            tasks = load()
+        }
+
+        override fun onDataSetChanged() {
+            tasks = load()
+        }
+
+        override fun onDestroy() {}
+
+        override fun getCount() = tasks.size
+
+        override fun getViewAt(position: Int): RemoteViews {
+            val task = tasks[position]
+            return RemoteViews(context.packageName, R.layout.widget_item).apply {
+                setTextViewText(R.id.item_dot, "●")
+                setTextColor(R.id.item_dot, priorityColor(task.priority))
+                setTextViewText(R.id.item_title, task.title)
+            }
+        }
+
+        override fun getLoadingView(): RemoteViews? = null
+        override fun getViewTypeCount() = 1
+        override fun getItemId(position: Int) = tasks[position].id
+        override fun hasStableIds() = true
+
+        private fun load(): List<Task> =
+            runBlocking { TaskDatabase.get(context).taskDao().pendingList() }
+    }
+}
+
+private fun priorityColor(p: Int): Int = when (p.coerceIn(0, 2)) {
+    0 -> 0xFFD94848.toInt()
+    1 -> 0xFFE8913A.toInt()
+    else -> 0xFF8A9AA0.toInt()
 }

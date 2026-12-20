@@ -11,7 +11,7 @@ import com.aimemo.app.ai.TaskExtractor
 import com.aimemo.app.ai.ZhipuClient
 import com.aimemo.app.data.Task
 import com.aimemo.app.data.TaskDatabase
-import com.aimemo.app.widget.TaskWidget
+import com.aimemo.app.widget.TaskWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -106,7 +106,7 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             _extracted.value = null
-            TaskWidget().updateAll(getApplication())
+            TaskWidgetProvider.updateAll(getApplication())
         }
     }
 
@@ -115,14 +115,14 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
     fun setDone(task: Task, done: Boolean) {
         viewModelScope.launch {
             dao.setDone(task.id, done, if (done) System.currentTimeMillis() else null)
-            TaskWidget().updateAll(getApplication())
+            TaskWidgetProvider.updateAll(getApplication())
         }
     }
 
     fun delete(task: Task) {
         viewModelScope.launch {
             dao.delete(task.id)
-            TaskWidget().updateAll(getApplication())
+            TaskWidgetProvider.updateAll(getApplication())
         }
     }
 

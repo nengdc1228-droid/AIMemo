@@ -244,7 +244,7 @@ private fun ErrorBanner(msg: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun ConfirmDialog(vm: TaskViewModel, tasks: List<ParsedTask>) {
-    val checked = remember(tasks) { mutableStateListOf(*tasks.map { true }.toBooleanArray()) }
+    val checked = remember(tasks) { mutableStateListOf(*Array(tasks.size) { true }) }
     AlertDialog(
         onDismissRequest = { vm.dismissExtracted() },
         title = { Text("提取到 ${tasks.size} 条待办") },
