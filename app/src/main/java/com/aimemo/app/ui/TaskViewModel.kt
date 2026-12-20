@@ -59,6 +59,8 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setError(msg: String) { _error.value = msg }
 
+    fun setNotice(msg: String) { _notice.value = msg }
+
     fun processText(text: String, source: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
