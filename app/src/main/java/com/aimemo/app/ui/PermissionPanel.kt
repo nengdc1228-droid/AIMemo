@@ -138,15 +138,8 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
             }.onFailure { openAppDetails(context) }
         }
         PermissionRow(
-            label = "后台弹出界面 + 锁屏显示（国产 ROM 必开）",
-            desc = "退出App/锁屏后还能弹闹钟页面。小米：应用信息→权限管理→\"后台弹出界面\"\"锁屏显示\"始终允许；荣耀/华为：应用信息→电池→启动管理→关闭自动管理→手动允许\"后台活动/关联启动/锁屏显示\"；OPPO/vivo 同小米类似",
-            granted = null,
-            buttonText = "应用信息",
-        ) { openAppDetails(context) }
-
-        PermissionRow(
-            label = "自启动 + 省电无限制",
-            desc = "小米/华为等会杀后台掐掉闹钟：应用信息 → 自启动开启、省电策略选无限制",
+            label = "后台弹出 + 锁屏显示 + 自启动 + 省电（国产 ROM 必开）",
+            desc = "①应用信息页面：打开\"自启动\"开关，\"省电策略\"选\"无限制\"；②应用信息→权限管理：\"后台弹出界面\"和\"锁屏显示\"都选\"始终允许\"（退出App/锁屏后能弹闹钟页面的关键）。荣耀/华为：应用信息→电池→启动管理→关闭自动管理→手动允许全部三项",
             granted = null,
             buttonText = "应用信息",
         ) { openAppDetails(context) }
