@@ -136,7 +136,15 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit) {
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
                 if (extracting) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Column {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(
+                            "AI 正在提炼待办，一般需要几秒钟…",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                    }
                 }
                 error?.let { msg ->
                     ErrorBanner(msg) { vm.clearError() }

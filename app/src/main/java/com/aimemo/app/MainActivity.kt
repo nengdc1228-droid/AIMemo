@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
             )
         }
         handleIntent(intent)
+        // 打开 App 时强制刷新桌面小组件，避免显示旧内容
+        com.aimemo.app.widget.TaskWidgetProvider.updateAll(this)
     }
 
     override fun onNewIntent(intent: Intent?) {
