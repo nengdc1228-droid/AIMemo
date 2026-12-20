@@ -27,6 +27,17 @@ object ReminderScheduler {
     private const val LEAD_MINUTES = 5L
     private const val PREF = "reminders"
     private const val KEY_IDS = "scheduled_ids"
+    private const val KEY_COUNT = "count"
+    private const val KEY_NEXT = "next"
+
+    /** 点系统闹钟通知跳回 App 的展示 Intent */
+    private fun showIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
+            context, 0,
+            Intent(context, com.aimemo.app.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     fun scheduleAll(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -42,21 +53,36 @@ object ReminderScheduler {
         val tasks = runBlocking { TaskDatabase.get(context).taskDao().pendingList() }
         val now = System.currentTimeMillis()
         val scheduled = mutableSetOf<String>()
+        var nextTrigger = Long.MAX_VALUE
         tasks.forEach { task ->
             val deadlineMillis = deadlineAt(task) ?: return@forEach
             if (deadlineMillis <= now) return@forEach
             // 开始前5分钟触发；如果已经不足5分钟（如"2分钟后提醒"），改为立即触发
             val triggerAt = maxOf(deadlineMillis - LEAD_MINUTES * 60_000, now + 10_000)
             val pi = alarmIntent(context, task.id.toInt(), task.id)
-            val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
-            if (canExact) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            // setAlarmClock = 系统时钟同款 API，MIUI 白名单放行，比 setExactAndAllowWhileIdle 可靠得多
+            val ok = runCatching {
+                am.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAt, showIntent(context)),
+                    pi
+                )
+            }.isSuccess
+            if (!ok) {
+                val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+                if (canExact) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                }
             }
             scheduled.add(task.id.toString())
+            if (triggerAt < nextTrigger) nextTrigger = triggerAt
         }
-        prefs.edit().putStringSet(KEY_IDS, scheduled).apply()
+        prefs.edit()
+            .putStringSet(KEY_IDS, scheduled)
+            .putInt(KEY_COUNT, scheduled.size)
+            .putLong(KEY_NEXT, if (scheduled.isEmpty()) 0L else nextTrigger)
+            .apply()
     }
 
     private fun deadlineAt(task: Task): Long? {

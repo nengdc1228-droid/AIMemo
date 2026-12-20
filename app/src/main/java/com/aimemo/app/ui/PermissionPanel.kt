@@ -68,6 +68,9 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
         else (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.canUseFullScreenIntent() ?: true
     }
     val overlayGranted = remember(tick) { Settings.canDrawOverlays(context) }
+    val prefs = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+    val alarmCount = remember(tick) { prefs.getInt("count", 0) }
+    val nextTrigger = remember(tick) { prefs.getLong("next", 0L) }
 
     Column(
         Modifier.fillMaxWidth(),
@@ -137,6 +140,23 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
             granted = null,
             buttonText = "应用信息",
         ) { openAppDetails(context) }
+
+        // 闹钟排定状态：调度是否成功，一眼可见
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Text("闹钟排定状态", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                when {
+                    alarmCount == 0 -> "当前没有已排定的闹钟。发一条带具体时间的任务（如\"10分钟后提醒我\"）后，这里应显示 1 个"
+                    nextTrigger == 0L -> "已排 $alarmCount 个闹钟"
+                    else -> "已排 $alarmCount 个闹钟，下次响铃：" +
+                        java.time.Instant.ofEpochMilli(nextTrigger)
+                            .atZone(java.time.ZoneId.systemDefault())
+                            .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+                },
+                fontSize = 12.sp,
+                color = if (alarmCount > 0) OkGreen else Color(0xFFB3541E),
+            )
+        }
     }
 }
 
