@@ -106,15 +106,16 @@ object ReminderScheduler {
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         try {
-            val id = intent.getIntExtra("task_id", -1)
-            if (id < 0) {
+            // 注册时 putExtra 塞的是 Long，必须用 getLongExtra 读，用 getIntExtra 会因类型不匹配拿到默认值 -1
+            val idLong = intent.getLongExtra("task_id", -1L)
+            if (idLong < 0) {
                 // 可见化诊断：广播到了但没带 id
-                postNotification(context, Task(id = -2, title = "⚠️ 调试：广播收到但 task_id=$id", deadline = ""))
+                postNotification(context, Task(id = -2, title = "⚠️ 调试：广播收到但 task_id=$idLong", deadline = ""))
                 return
             }
-            val task = runBlocking { TaskDatabase.get(context).taskDao().byId(id.toLong()) }
+            val task = runBlocking { TaskDatabase.get(context).taskDao().byId(idLong) }
             if (task == null) {
-                postNotification(context, Task(id = -2, title = "⚠️ 调试：任务#$id 在数据库中不存在（可能已被完成/删除）", deadline = ""))
+                postNotification(context, Task(id = -2, title = "⚠️ 调试：任务#$idLong 在数据库中不存在（可能已被完成/删除）", deadline = ""))
                 return
             }
             postNotification(context, task)
@@ -122,7 +123,7 @@ class AlarmReceiver : BroadcastReceiver() {
             runCatching {
                 context.startActivity(
                     Intent(context, AlarmActivity::class.java)
-                        .putExtra("task_id", id.toLong())
+                        .putExtra("task_id", idLong)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
