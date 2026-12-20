@@ -35,7 +35,8 @@ object ReminderScheduler {
         // 先取消之前排的所有闹钟（任务可能已完成/删除/改期）
         prefs.getStringSet(KEY_IDS, emptySet())?.forEach { idStr ->
             val id = idStr.toIntOrNull() ?: return@forEach
-            am.cancel(alarmIntent(context, id))
+            // 取消时 taskId 无意义（PendingIntent 匹配只看 requestCode 和 Intent 组件），传 -1 占位
+            am.cancel(alarmIntent(context, id, -1L))
         }
 
         val tasks = runBlocking { TaskDatabase.get(context).taskDao().pendingList() }
@@ -46,7 +47,7 @@ object ReminderScheduler {
             if (deadlineMillis <= now) return@forEach
             // 开始前5分钟触发；如果已经不足5分钟（如"2分钟后提醒"），改为立即触发
             val triggerAt = maxOf(deadlineMillis - LEAD_MINUTES * 60_000, now + 10_000)
-            val pi = alarmIntent(context, task.id.toInt())
+            val pi = alarmIntent(context, task.id.toInt(), task.id)
             val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
             if (canExact) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
@@ -67,11 +68,11 @@ object ReminderScheduler {
         return time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
-    private fun alarmIntent(context: Context, requestCode: Int): PendingIntent =
+    private fun alarmIntent(context: Context, requestCode: Int, taskId: Long): PendingIntent =
         PendingIntent.getBroadcast(
             context,
             requestCode,
-            Intent(context, AlarmReceiver::class.java),
+            Intent(context, AlarmReceiver::class.java).putExtra("task_id", taskId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 }
