@@ -68,6 +68,8 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
         else (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.canUseFullScreenIntent() ?: true
     }
     val overlayGranted = remember(tick) { Settings.canDrawOverlays(context) }
+    // 悬浮窗权限行在非小米 ROM 上同样有意义：多数国产 ROM 允许后台启动活动
+    val isMiui = android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
     val prefs = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
     val alarmCount = remember(tick) { prefs.getInt("count", 0) }
     val nextTrigger = remember(tick) { prefs.getLong("next", 0L) }
@@ -122,8 +124,9 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
             }
         }
         PermissionRow(
-            label = "悬浮窗权限（小米手机必开）",
-            desc = "MIUI 拦截全屏闹铃的兜底方案，开后闹铃页面可从后台直接弹出",
+            label = if (isMiui) "悬浮窗权限（小米手机必开）" else "悬浮窗权限（后台弹闹钟的兜底方案）",
+            desc = if (isMiui) "MIUI 拦截全屏闹铃的兜底方案，开后闹铃页面可从后台直接弹出"
+                   else "开启后闹钟页面可从后台直接弹出，比全屏意图更可靠",
             granted = overlayGranted,
             buttonText = "去设置",
         ) {
@@ -135,8 +138,8 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
             }.onFailure { openAppDetails(context) }
         }
         PermissionRow(
-            label = "后台弹出界面 + 锁屏显示（小米专属，必开）",
-            desc = "退到后台/锁屏后还能自动弹出闹钟页面：应用信息 → 权限管理 → \"后台弹出界面\"和\"锁屏显示\"都选\"始终允许\"",
+            label = "后台弹出界面 + 锁屏显示（国产 ROM 必开）",
+            desc = "退出App/锁屏后还能弹闹钟页面。小米：应用信息→权限管理→\"后台弹出界面\"\"锁屏显示\"始终允许；荣耀/华为：应用信息→电池→启动管理→关闭自动管理→手动允许\"后台活动/关联启动/锁屏显示\"；OPPO/vivo 同小米类似",
             granted = null,
             buttonText = "应用信息",
         ) { openAppDetails(context) }
