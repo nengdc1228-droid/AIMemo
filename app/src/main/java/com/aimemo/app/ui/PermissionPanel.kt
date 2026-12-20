@@ -135,6 +135,13 @@ fun PermissionPanel(onRequestNotif: () -> Unit) {
             }.onFailure { openAppDetails(context) }
         }
         PermissionRow(
+            label = "后台弹出界面 + 锁屏显示（小米专属，必开）",
+            desc = "退到后台/锁屏后还能自动弹出闹钟页面：应用信息 → 权限管理 → \"后台弹出界面\"和\"锁屏显示\"都选\"始终允许\"",
+            granted = null,
+            buttonText = "应用信息",
+        ) { openAppDetails(context) }
+
+        PermissionRow(
             label = "自启动 + 省电无限制",
             desc = "小米/华为等会杀后台掐掉闹钟：应用信息 → 自启动开启、省电策略选无限制",
             granted = null,

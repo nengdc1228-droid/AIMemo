@@ -382,9 +382,14 @@ private fun SettingsDialog(vm: TaskViewModel, onRequestNotif: () -> Unit, onDism
                 var testResult by remember { mutableStateOf("") }
                 TextButton(onClick = {
                     testResult = vm.testAlarm()
-                }) { Text("🔔 测试闹铃（应立即全屏响铃）") }
+                }) { Text("🔔 测试闹铃（前台测试，App 开着时点）") }
                 if (testResult.isNotBlank()) {
                     Text(testResult, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "注：此按钮在 App 前台直接弹页面，必响；真正考验是\"发任务→退出App→等响铃\"，那需要\"后台弹出界面\"权限（见上方小米专属项）",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 Text(
                     "免费获取：open.bigmodel.cn 注册后进入\"API Keys\"创建一个即可。文字模型 GLM-4.5-Flash 和识图模型 GLM-4V-Flash 都是免费档，调用不花钱。",
