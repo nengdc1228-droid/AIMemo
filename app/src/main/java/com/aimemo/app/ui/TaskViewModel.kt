@@ -46,6 +46,7 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
     private var lastSource = "文字"
+    private var lastImagePath = ""
 
     fun getApiKey(): String = prefs.getString("zhipu_api_key", "").orEmpty()
 
@@ -96,6 +97,8 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
         runExtraction { extractor ->
             val base64 = imageToBase64(uri)
             val mime = getApplication<Application>().contentResolver.getType(uri) ?: "image/jpeg"
+            // 保存原图副本，任务详情里可回看
+            lastImagePath = saveImageCopy(uri)
             // 两步流水线：识图模型先转录文字 → 文字模型再提炼任务
             val transcribed = extractor.transcribeImage(base64, mime)
             if (transcribed.isBlank()) {
@@ -103,6 +106,18 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
             }
             extractor.extractFromText(transcribed)
         }
+    }
+
+    /** 把用户选的图片复制到应用私有目录，返回保存路径 */
+    private fun saveImageCopy(uri: Uri): String = try {
+        val dir = java.io.File(getApplication<Application>().filesDir, "images").apply { mkdirs() }
+        val file = java.io.File(dir, "${System.currentTimeMillis()}.jpg")
+        getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        }
+        file.absolutePath
+    } catch (_: Exception) {
+        ""
     }
 
     private fun runExtraction(call: (TaskExtractor) -> com.aimemo.app.ai.ExtractionResult) {
@@ -139,9 +154,11 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
                         deadline = parsed.deadline,
                         priority = parsed.priority,
                         source = lastSource,
+                        imagePath = lastImagePath,
                     )
                 )
             }
+            lastImagePath = ""
             _extracted.value = null
             TaskWidgetProvider.updateAll(getApplication())
             ReminderScheduler.scheduleAll(getApplication())

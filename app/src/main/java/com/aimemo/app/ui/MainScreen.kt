@@ -1,5 +1,6 @@
 package com.aimemo.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aimemo.app.ai.ParsedTask
 import com.aimemo.app.data.Task
+import android.graphics.BitmapFactory
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -254,11 +258,24 @@ private fun TaskDetailDialog(task: Task, onDismiss: () -> Unit) {
         title = { Text(task.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (task.imagePath.isNotBlank()) {
+                    val bitmap = remember(task.imagePath) {
+                        BitmapFactory.decodeFile(task.imagePath)
+                    }
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "来源图片",
+                            modifier = Modifier.fillMaxWidth().height(220.dp),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                }
                 if (task.note.isNotBlank()) Text("备注：${task.note}", fontSize = 14.sp)
                 if (task.deadline.isNotBlank()) {
                     Text("截止：${task.deadline}", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                     if (task.deadline.contains(" ")) {
-                        Text("⏰ 将在开始前 5 分钟推送系统提醒", fontSize = 13.sp, color = BrandColor)
+                        Text("⏰ 到点弹全屏闹铃，点\"停止提醒\"结束", fontSize = 13.sp, color = BrandColor)
                     }
                 }
                 Text("来源：${task.source}", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)

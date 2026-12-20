@@ -99,9 +99,17 @@ internal fun postNotification(context: Context, task: Task) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 26) {
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "待办提醒", NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(CHANNEL, "待办闹钟提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                setBypassDnd(true)
+            }
         )
     }
+    // 全屏闹钟意图：锁屏/后台也能直接弹出闹钟页面
+    val fullScreen = PendingIntent.getActivity(
+        context, task.id.toInt(),
+        Intent(context, AlarmActivity::class.java).putExtra("task_id", task.id),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
     val open = PendingIntent.getActivity(
         context, task.id.toInt(),
         Intent(context, MainActivity::class.java),
@@ -111,9 +119,11 @@ internal fun postNotification(context: Context, task: Task) {
         .setSmallIcon(R.mipmap.ic_launcher)
         .setContentTitle("⏰ ${task.title}")
         .setContentText(if (task.deadline.isNotBlank()) "时间：${task.deadline}" else "")
+        .setPriority(NotificationCompat.PRIORITY_MAX)
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setFullScreenIntent(fullScreen, true)
         .setContentIntent(open)
         .setAutoCancel(true)
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
         .build()
     manager.notify(task.id.toInt(), notification)
 }
