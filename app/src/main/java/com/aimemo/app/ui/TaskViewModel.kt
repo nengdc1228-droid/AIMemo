@@ -81,10 +81,11 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
         val fsiOk = Build.VERSION.SDK_INT < 34 ||
             (app.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
                 ?.canUseFullScreenIntent() ?: true
-        return if (fsiOk) {
-            "✓ 测试通知已发出！应该立即弹出全屏响铃页面；若只有横幅通知，点它也会响"
-        } else {
-            "△ 通知已发出（横幅形式）。全屏闹钟权限未开——请把权限检查里\"全屏闹钟\"变成 ✓"
+        val overlayOk = android.provider.Settings.canDrawOverlays(app)
+        return when {
+            overlayOk && fsiOk -> "✓ 测试闹铃已发出！应该立即弹出全屏响铃页面；若只有横幅，点横幅也会响"
+            !overlayOk -> "△ 通知已发出。小米手机要弹全屏闹铃必须开\"悬浮窗权限\"——去权限检查面板开启后重测"
+            else -> "△ 通知已发出（横幅形式）。请开启权限检查里\"全屏闹钟\"后重测"
         }
     }
 
