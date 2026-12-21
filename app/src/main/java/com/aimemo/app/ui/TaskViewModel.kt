@@ -57,6 +57,31 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("zhipu_api_key", key.trim()).apply()
     }
 
+    /** 保存完成情况评论；star=是否高亮 */
+    fun setComment(task: Task, comment: String, star: Boolean) {
+        viewModelScope.launch {
+            dao.setComment(task.id, comment, star)
+        }
+    }
+
+    /** 自定义闹铃铃声 URI，空串=系统默认 */
+    fun saveAlarmUri(uri: String) {
+        prefs.edit().putString("alarm_ringtone_uri", uri).apply()
+    }
+
+    fun getAlarmUri(): String = prefs.getString("alarm_ringtone_uri", "").orEmpty()
+
+    fun ringtoneLabel(): String {
+        val uriStr = getAlarmUri()
+        if (uriStr.isBlank()) return "系统默认（闹钟音）"
+        return runCatching {
+            android.media.RingtoneManager.getRingtone(
+                getApplication<Application>(),
+                Uri.parse(uriStr)
+            )?.getTitle(getApplication()) ?: "自定义铃声"
+        }.getOrDefault("自定义铃声")
+    }
+
     fun clearError() { _error.value = null }
 
     fun clearNotice() { _notice.value = null }

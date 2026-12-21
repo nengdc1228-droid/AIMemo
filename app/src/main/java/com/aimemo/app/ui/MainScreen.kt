@@ -212,7 +212,7 @@ fun AimemoApp(vm: TaskViewModel, onVoice: () -> Unit, onPickImage: () -> Unit, o
 
         extracted?.let { list -> ConfirmDialog(vm, list) }
         if (showSettings) SettingsDialog(vm, onRequestNotif) { showSettings = false }
-        detailTask?.let { TaskDetailDialog(it, onDismiss = { detailTask = null }) }
+        detailTask?.let { TaskDetailDialog(it, vm, onDismiss = { detailTask = null }) }
     }
 }
 
@@ -237,6 +237,23 @@ private fun TaskRow(task: Task, done: Boolean, vm: TaskViewModel, onOpen: () -> 
             if (sub.isNotBlank()) {
                 Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.outline, maxLines = 2)
             }
+            if (task.comment.isNotBlank()) {
+                Surface(
+                    color = if (task.commentStar) Color(0xFFFFF3C4) else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                ) {
+                    Text(
+                        (if (task.commentStar) "⭐ " else "💬 ") + task.comment,
+                        fontSize = 12.sp,
+                        fontWeight = if (task.commentStar) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (task.commentStar) Color(0xFF7A5800) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
             if (!done && task.deadline.contains(" ")) {
                 Text("⏰ 开始前5分钟提醒", fontSize = 11.sp, color = BrandColor)
             }
@@ -253,8 +270,10 @@ private fun TaskRow(task: Task, done: Boolean, vm: TaskViewModel, onOpen: () -> 
 }
 
 @Composable
-private fun TaskDetailDialog(task: Task, onDismiss: () -> Unit) {
+private fun TaskDetailDialog(task: Task, vm: TaskViewModel, onDismiss: () -> Unit) {
     val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+    var comment by remember(task.id) { mutableStateOf(task.comment) }
+    var starred by remember(task.id) { mutableStateOf(task.commentStar) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(task.title) },
@@ -284,9 +303,28 @@ private fun TaskDetailDialog(task: Task, onDismiss: () -> Unit) {
                 if (task.createdAt > 0) {
                     Text("记录于：${fmt.format(Date(task.createdAt))}", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
                 }
+                Spacer(Modifier.height(4.dp))
+                Text("完成情况评论", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                OutlinedTextField(
+                    value = comment,
+                    onValueChange = { comment = it },
+                    placeholder = { Text("对这项任务的完成情况做个记录…") },
+                    minLines = 1,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { starred = !starred }) {
+                    Text(if (starred) "⭐ 已高亮（点击取消）" else "☆ 设为高亮")
+                }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+        confirmButton = {
+            TextButton(onClick = {
+                vm.setComment(task, comment.trim(), starred)
+                onDismiss()
+            }) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
     )
 }
 
@@ -362,6 +400,16 @@ private fun ConfirmDialog(vm: TaskViewModel, tasks: List<ParsedTask>) {
 @Composable
 private fun SettingsDialog(vm: TaskViewModel, onRequestNotif: () -> Unit, onDismiss: () -> Unit) {
     var key by rememberSaveable { mutableStateOf(vm.getApiKey()) }
+    var ringtoneLabel by rememberSaveable { mutableStateOf(vm.ringtoneLabel()) }
+    val ringtonePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val chosen = res.data?.data
+        if (chosen != null) {
+            vm.saveAlarmUri(chosen.toString())
+            ringtoneLabel = vm.ringtoneLabel()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("设置") },
@@ -369,6 +417,27 @@ private fun SettingsDialog(vm: TaskViewModel, onRequestNotif: () -> Unit, onDism
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 PermissionPanel(onRequestNotif)
                 Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("闹铃铃声", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(ringtoneLabel, fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                    }
+                    TextButton(onClick = {
+                        ringtonePicker.launch(
+                            android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(
+                                    android.media.RingtoneManager.EXTRA_RINGTONE_TYPE,
+                                    android.media.RingtoneManager.TYPE_ALARM
+                                )
+                                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "选择提醒铃声")
+                        )
+                    }) { Text("🎵 选择") }
+                    TextButton(onClick = {
+                        vm.saveAlarmUri("")
+                        ringtoneLabel = vm.ringtoneLabel()
+                    }) { Text("恢复默认") }
+                }
+                Spacer(Modifier.height(12.dp))
                 Text("智谱 API Key", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(

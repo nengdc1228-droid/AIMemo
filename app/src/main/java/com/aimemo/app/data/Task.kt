@@ -29,6 +29,8 @@ data class Task(
     val done: Boolean = false,
     val doneAt: Long? = null,
     val imagePath: String = "",
+    val comment: String = "",
+    val commentStar: Boolean = false,
 )
 
 @Dao
@@ -38,6 +40,9 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET done = :done, doneAt = :doneAt WHERE id = :id")
     suspend fun setDone(id: Long, done: Boolean, doneAt: Long?)
+
+    @Query("UPDATE tasks SET comment = :comment, commentStar = :star WHERE id = :id")
+    suspend fun setComment(id: Long, comment: String, star: Boolean)
 
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: Long)
@@ -58,7 +63,7 @@ interface TaskDao {
     fun pendingCount(): Flow<Int>
 }
 
-@Database(entities = [Task::class], version = 2, exportSchema = false)
+@Database(entities = [Task::class], version = 3, exportSchema = false)
 abstract class TaskDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
 
@@ -72,6 +77,13 @@ abstract class TaskDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN comment TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN commentStar INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TaskDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -79,7 +91,7 @@ abstract class TaskDatabase : RoomDatabase() {
                     TaskDatabase::class.java,
                     "aimemo.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

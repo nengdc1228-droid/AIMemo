@@ -98,11 +98,18 @@ class AlarmActivity : Activity() {
                 0
             )
         }
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        player = try {
+        // 用户自选铃声优先，读取失败或未设置时回退系统默认闹钟音
+        val savedUri = getSharedPreferences("settings", MODE_PRIVATE)
+            .getString("alarm_ringtone_uri", "").orEmpty()
+        val uri = if (savedUri.isNotBlank()) {
+            android.net.Uri.parse(savedUri)
+        } else {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        }
+        fun buildPlayer(u: android.net.Uri): MediaPlayer? = try {
             MediaPlayer().apply {
-                setDataSource(this@AlarmActivity, uri)
+                setDataSource(this@AlarmActivity, u)
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -116,6 +123,8 @@ class AlarmActivity : Activity() {
         } catch (_: Exception) {
             null
         }
+        player = buildPlayer(uri)
+            ?: buildPlayer(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
     }
 
     private fun startVibrate() {
