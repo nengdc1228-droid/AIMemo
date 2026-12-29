@@ -8,7 +8,8 @@ import java.time.format.DateTimeFormatter
 
 /**
  * 轻量本地日期/时间解析，用于快速通道免 AI 提取。
- * 支持：今天/明天/后天、周X/星期X、X点[半]、HH:MM。
+ * 支持：今天/明天/后天、周X/星期X、上午/中午/下午/晚上 + X点[半/X分]（阿拉伯或中文数字）、HH:MM。
+ * 无日期词但有具体时刻时默认今天（已过则顺延到明天）。
  */
 object QuickDate {
 
@@ -21,6 +22,12 @@ object QuickDate {
         '四' to DayOfWeek.THURSDAY, '五' to DayOfWeek.FRIDAY,
         '六' to DayOfWeek.SATURDAY, '日' to DayOfWeek.SUNDAY, '天' to DayOfWeek.SUNDAY,
     )
+    private val CN_NUM = Regex("[一二两三四五六七八九十]{1,3}")
+    private val TIME_REGEX = Regex(
+        "(上午|早上|早晨|中午|下午|傍晚|晚上|夜里)?\\s*" +
+            "(\\d{1,2}|[一二两三四五六七八九十]{1,3})\\s*[点时:：]\\s*" +
+            "(半|\\d{1,2}|[一二两三四五六七八九十]{1,3})?\\s*分?"
+    )
 
     fun parse(text: String, now: LocalDateTime = LocalDateTime.now()): String? {
         val today = now.toLocalDate()
@@ -32,8 +39,8 @@ object QuickDate {
             }
         }
         var date: LocalDate? = when {
-            text.contains("今天") || text.contains("今晚") -> today
-            text.contains("明天") || text.contains("明早") -> today.plusDays(1)
+            text.contains("今天") || text.contains("今日") || text.contains("今晚") -> today
+            text.contains("明天") || text.contains("明日") || text.contains("明早") -> today.plusDays(1)
             text.contains("后天") -> today.plusDays(2)
             else -> null
         }
@@ -44,30 +51,35 @@ object QuickDate {
                 date = today.plusDays(diff.toLong())
             }
         }
-        if (date == null) return null
 
+        // 时间解析（带时段前缀的 12 小时制 + 中文/阿拉伯数字）
         var time: LocalTime? = null
-        Regex("(\\d{1,2})\\s*[点点:：]\\s*(半|\\d{1,2}分?)?").find(text)?.let { m ->
-            val h = m.groupValues[1].toIntOrNull()
+        TIME_REGEX.find(text)?.let { m ->
+            val period = m.groupValues[1]
+            val hourStr = m.groupValues[2]
+            val h = hourStr.toIntOrNull() ?: cnToInt(hourStr)
             if (h != null && h in 0..23) {
-                val rest = m.groupValues[2]
+                val minStr = m.groupValues[3]
                 val minute = when {
-                    rest == null -> 0
-                    rest.contains("半") -> 30
-                    else -> rest.filter { it.isDigit() }.take(2).toIntOrNull() ?: 0
+                    minStr.isEmpty() -> 0
+                    minStr.contains("半") -> 30
+                    else -> minStr.toIntOrNull() ?: cnToInt(minStr) ?: 0
                 }
-                time = LocalTime.of(h, minute)
+                var hh = h
+                when (period) {
+                    "中午" -> if (h in 1..2) hh = h + 12
+                    "下午", "傍晚" -> if (h <= 11) hh = h + 12
+                    "晚上", "夜里" -> if (h <= 11) hh = h + 12
+                }
+                time = LocalTime.of(hh.coerceAtMost(23), minute.coerceAtMost(59))
             }
         }
-        if (time == null) {
-            Regex("([一二两三四五六七八九十])\\s*点\\s*(半)?").find(text)?.let { m ->
-                val h = CN_HOUR[m.groupValues[1].first()]
-                if (h != null) {
-                    val minute = if (m.groupValues[2].isNotEmpty()) 30 else 0
-                    time = LocalTime.of(h, minute)
-                }
-            }
+
+        if (date == null && time != null) {
+            // 没写日期但写了时刻：默认今天，时刻已过则顺延明天
+            date = if (now.toLocalTime() >= time) today.plusDays(1) else today
         }
+        if (date == null) return null
 
         return if (time != null) {
             "${date!!.format(DateTimeFormatter.ISO_DATE)} ${time!!.format(DateTimeFormatter.ofPattern("HH:mm"))}"
